@@ -118,7 +118,8 @@ The Window Layout applet provides:
 Each choice changes only the workspace active on that panel's output. Changing
 workspaces restores that workspace's mode. Floating preserves the workspace's
 last tiling engine, so switching back selects that engine again.
-**New workspace behavior** still chooses the default Tiled/Floating state.
+**New workspace behavior** chooses Floating, Mosaic, or Scrolling for workspaces
+created from then on. Existing workspaces keep their modes.
 Pinned workspaces save their mode across logout. COSMIC's ordinary unpinned
 workspaces are recreated at login, so their mode choices last for the running
 session.
@@ -181,7 +182,11 @@ greeter or press `Ctrl+Alt+F3`, log in, and run the uninstaller.
 The applet and compositor exchange active-workspace modes over the test
 compositor's session D-Bus interface. The existing workspace protocol still
 reports whether tiling is enabled. The global `tiling_engine` configuration is
-only the default for new workspaces and an explicit global override.
+the default for new workspaces when per-workspace behavior is enabled. With
+global behavior enabled, it also changes existing workspaces. The prototype
+does not expose animation settings. Its tiling transition duration is 200 ms
+in `cosmic-comp-scrolling-prototype/src/shell/layout/tiling/mod.rs`; other
+animations use separate constants.
 
 Automated applet layout tests run during installation. Script checks can be
 run without a live session:

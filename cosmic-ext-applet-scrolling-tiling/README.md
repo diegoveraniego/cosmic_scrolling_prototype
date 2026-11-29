@@ -75,8 +75,8 @@ Run the applet with the modified compositor, then verify:
 4. Moving between workspaces updates the selector from each workspace's mode.
 5. Leave one workspace in Mosaic and another in Scrolling; changing either
    must leave the other unchanged, including its column position.
-6. The separate new-workspace **Tiled/Floating** choice still changes only the
-   default tiling state.
+6. The separate new-workspace **Floating/Mosaic/Scrolling** choice changes only
+   the mode inherited by newly created workspaces.
 7. The panel icon distinguishes Floating, Mosaic, and Scrolling, while
    active-hint and window-management controls continue to work.
 

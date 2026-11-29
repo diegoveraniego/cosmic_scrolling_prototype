@@ -89,7 +89,8 @@ pub struct Window {
     current_workspace_layout_model: segmented_button::SingleSelectModel,
     current_workspace_layout_entities: LayoutEntities,
     new_workspace_behavior_model: segmented_button::SingleSelectModel,
-    new_workspace_entity: Entity,
+    new_workspace_entities: LayoutEntities,
+    new_workspace_change_pending: bool,
     /// may not match the config value if behavior is per-workspace
     autotiled: bool,
     current_engine: TilingEngine,
@@ -107,6 +108,7 @@ pub enum Message {
     MyConfigUpdate(Box<CosmicCompConfig>),
     WorkspaceUpdate(WorkspacesUpdate),
     NewWorkspace(Entity),
+    NewWorkspaceChanged(Result<(), String>),
     OpenSettings,
 }
 
@@ -160,19 +162,24 @@ impl cosmic::Application for Window {
         );
 
         let mut new_workspace_behavior_model = SingleSelectModel::default();
-        let new_workspace_entity = new_workspace_behavior_model
-            .insert()
-            .text(fl!("tiled"))
-            .id();
-        let floating = new_workspace_behavior_model
-            .insert()
-            .text(fl!("floating"))
-            .id();
-        new_workspace_behavior_model.activate(if config.autotile {
-            new_workspace_entity
-        } else {
-            floating
-        });
+        let new_workspace_entities = LayoutEntities {
+            floating: new_workspace_behavior_model
+                .insert()
+                .text(fl!("floating"))
+                .id(),
+            tiling: new_workspace_behavior_model
+                .insert()
+                .text(fl!("tiling"))
+                .id(),
+            scrolling: new_workspace_behavior_model
+                .insert()
+                .text(fl!("scrolling"))
+                .id(),
+        };
+        new_workspace_behavior_model.activate(
+            new_workspace_entities
+                .entity(derive_layout_mode(config.autotile, config.tiling_engine)),
+        );
 
         let window = Self {
             core,
@@ -185,7 +192,8 @@ impl cosmic::Application for Window {
             current_workspace_layout_model,
             current_workspace_layout_entities,
             new_workspace_behavior_model,
-            new_workspace_entity,
+            new_workspace_entities,
+            new_workspace_change_pending: false,
             workspace_tx: None,
         };
         (window, Task::none())
@@ -289,38 +297,57 @@ impl cosmic::Application for Window {
                 });
             }
             Message::MyConfigUpdate(c) => {
-                if c.autotile != self.config.autotile {
-                    self.new_workspace_behavior_model
-                        .activate_position(if c.autotile { 0 } else { 1 });
-                }
-
                 self.config = *c;
+                if !self.new_workspace_change_pending {
+                    self.sync_new_workspace_behavior();
+                }
                 self.sync_current_workspace_layout();
             }
             Message::NewWorkspace(e) => {
-                let autotile_new = self.new_workspace_entity == e;
-                self.config.autotile = autotile_new;
-                self.new_workspace_behavior_model.activate(e);
-                // set the config autotile behavior
-                let helper = self.config_helper.clone();
-
-                if let Some(tx) = self.workspace_tx.as_ref() {
-                    let state = if autotile_new {
-                        TilingState::TilingEnabled
-                    } else {
-                        TilingState::FloatingOnly
-                    };
-
-                    if let Err(err) = tx.try_send(AppRequest::DefaultBehavior(state)) {
-                        error!("Failed to send the tiling state update. {err:?}");
-                    }
+                if self.new_workspace_change_pending {
+                    return Task::none();
                 }
-
-                thread::spawn(move || {
-                    if let Err(err) = helper.set("autotile", autotile_new) {
-                        error!(?err, "Failed to set autotile {autotile_new:?}");
-                    }
+                let Some(mode) = self.new_workspace_entities.mode(e) else {
+                    error!("Unknown new-workspace layout entity");
+                    return Task::none();
+                };
+                let autotile_new = mode != WorkspaceLayoutMode::Floating;
+                let engine = match mode {
+                    WorkspaceLayoutMode::Floating => None,
+                    WorkspaceLayoutMode::Tiling => Some(TilingEngine::Classic),
+                    WorkspaceLayoutMode::Scrolling => Some(TilingEngine::Scrolling),
+                };
+                self.config.autotile = autotile_new;
+                if let Some(engine) = engine {
+                    self.config.tiling_engine = engine;
+                }
+                self.new_workspace_behavior_model.activate(e);
+                self.new_workspace_change_pending = true;
+                let helper = self.config_helper.clone();
+                return cosmic::task::future(async move {
+                    let result = tokio::task::spawn_blocking(move || {
+                        if let Some(engine) = engine {
+                            helper
+                                .set("tiling_engine", engine)
+                                .map_err(|err| err.to_string())?;
+                        }
+                        helper
+                            .set("autotile", autotile_new)
+                            .map_err(|err| err.to_string())
+                    })
+                    .await
+                    .unwrap_or_else(|err| Err(err.to_string()));
+                    Message::NewWorkspaceChanged(result)
                 });
+            }
+            Message::NewWorkspaceChanged(result) => {
+                self.new_workspace_change_pending = false;
+                if let Err(err) = result {
+                    error!(%err, "Failed to change the new-workspace layout");
+                    self.config = CosmicCompConfig::get_entry(&self.config_helper)
+                        .unwrap_or_else(|(_, config)| config);
+                    self.sync_new_workspace_behavior();
+                }
             }
             Message::OpenSettings => {
                 let mut cmd = std::process::Command::new("cosmic-settings");
@@ -352,9 +379,12 @@ impl cosmic::Application for Window {
             ..
         } = theme::active().cosmic().spacing;
 
-        let new_workspace_behavior_button =
-            segmented_control::horizontal(&self.new_workspace_behavior_model)
-                .on_activate(Message::NewWorkspace);
+        let mut new_workspace_behavior_button =
+            segmented_control::horizontal(&self.new_workspace_behavior_model);
+        if !self.new_workspace_change_pending {
+            new_workspace_behavior_button =
+                new_workspace_behavior_button.on_activate(Message::NewWorkspace);
+        }
         let mut current_workspace_layout_button =
             segmented_control::horizontal(&self.current_workspace_layout_model);
         if !self.layout_change_pending && self.workspace_tx.is_some() {
@@ -422,6 +452,12 @@ impl cosmic::Application for Window {
 }
 
 impl Window {
+    fn sync_new_workspace_behavior(&mut self) {
+        let mode = derive_layout_mode(self.config.autotile, self.config.tiling_engine);
+        self.new_workspace_behavior_model
+            .activate(self.new_workspace_entities.entity(mode));
+    }
+
     fn current_workspace_layout(&self) -> WorkspaceLayoutMode {
         derive_layout_mode(self.autotiled, self.current_engine)
     }

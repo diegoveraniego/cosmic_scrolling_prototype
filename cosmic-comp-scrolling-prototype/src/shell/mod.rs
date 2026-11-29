@@ -886,6 +886,17 @@ impl Workspaces {
         }
     }
 
+    /// Change the engine inherited by future workspaces without changing existing ones.
+    pub fn set_default_tiling_engine(&mut self, tiling_engine: TilingEngine) {
+        self.tiling_engine = tiling_engine;
+        for set in self.sets.values_mut() {
+            set.set_default_tiling_engine(tiling_engine);
+        }
+        if let Some(set) = self.backup_set.as_mut() {
+            set.set_default_tiling_engine(tiling_engine);
+        }
+    }
+
     pub fn active_workspace_for_output_name(&self, output_name: &str) -> Option<&Workspace> {
         let (_, set) = self
             .sets
@@ -1264,7 +1275,7 @@ impl Workspaces {
                                     output,
                                     &set.group,
                                     false,
-                                    config.cosmic_conf.autotile,
+                                    self.autotile,
                                     self.tiling_engine,
                                     self.theme.clone(),
                                     self.appearance,

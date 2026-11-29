@@ -35,7 +35,6 @@ use wayland_client::{
 
 #[derive(Debug, Clone)]
 pub enum AppRequest {
-    DefaultBehavior(TilingState),
     Refresh,
 }
 
@@ -99,27 +98,6 @@ pub fn spawn_workspaces(tx: mpsc::Sender<WorkspaceSnapshot>) -> SyncSender<AppRe
                             let snapshot = state.snapshot(tiling);
                             let _ = block_on(state.tx.send(snapshot));
                         }
-                    }
-                    Event::Msg(AppRequest::DefaultBehavior(tiling)) => {
-                        for w in state
-                            .workspace_state
-                            .workspace_groups()
-                            .flat_map(|g| g.workspaces.iter())
-                            .filter_map(|handle| state.workspace_state.workspace_info(handle))
-                            .filter(|w| {
-                                !state.workspaces_with_previous_toplevel.contains(&w.handle)
-                            })
-                        {
-                            if let Some(cosmic_handle) = &w.cosmic_handle {
-                                cosmic_handle.set_tiling_state(tiling);
-                            }
-                        }
-                        state
-                            .workspace_state
-                            .workspace_manager()
-                            .get()
-                            .unwrap()
-                            .commit();
                     }
                     Event::Closed => {
                         state.running = false;

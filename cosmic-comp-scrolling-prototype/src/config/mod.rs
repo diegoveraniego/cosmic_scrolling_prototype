@@ -958,7 +958,13 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut 
                     let outputs = {
                         let mut shell = state.common.shell.write();
                         shell.cancel_keyboard_swap();
-                        shell.workspaces.set_tiling_engine(new);
+                        if state.common.config.cosmic_conf.autotile_behavior
+                            == TileBehavior::PerWorkspace
+                        {
+                            shell.workspaces.set_default_tiling_engine(new);
+                        } else {
+                            shell.workspaces.set_tiling_engine(new);
+                        }
                         shell.outputs().cloned().collect::<Vec<_>>()
                     };
                     for output in &outputs {
