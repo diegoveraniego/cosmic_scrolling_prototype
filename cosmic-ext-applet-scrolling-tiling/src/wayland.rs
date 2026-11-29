@@ -1,6 +1,7 @@
 // Copyright 2023 System76 <info@system76.com>
 // SPDX-License-Identifier: GPL-3.0-only
 
+use crate::layout::WorkspaceLayoutMode;
 use calloop::channel::*;
 use cctk::{
     sctk::{
@@ -34,11 +35,17 @@ use wayland_client::{
 
 #[derive(Debug, Clone)]
 pub enum AppRequest {
-    TilingState(TilingState),
     DefaultBehavior(TilingState),
+    Refresh,
 }
 
-pub fn spawn_workspaces(tx: mpsc::Sender<TilingState>) -> SyncSender<AppRequest> {
+#[derive(Debug, Clone, Copy)]
+pub struct WorkspaceSnapshot {
+    pub tiling: TilingState,
+    pub mode: Option<WorkspaceLayoutMode>,
+}
+
+pub fn spawn_workspaces(tx: mpsc::Sender<WorkspaceSnapshot>) -> SyncSender<AppRequest> {
     let (workspaces_tx, workspaces_rx) = calloop::channel::sync_channel(100);
 
     let socket = std::env::var("X_PRIVILEGED_WAYLAND_SOCKET")
@@ -87,26 +94,10 @@ pub fn spawn_workspaces(tx: mpsc::Sender<TilingState>) -> SyncSender<AppRequest>
             let loop_handle = event_loop.handle();
             loop_handle
                 .insert_source(workspaces_rx, |e, (), state| match e {
-                    Event::Msg(AppRequest::TilingState(autotile)) => {
-                        if let Some(w) = state.workspace_state.workspace_groups().find_map(|g| {
-                            let output = state.expected_output.as_ref()?;
-                            if !g.outputs.contains(output) {
-                                return None;
-                            }
-                            g.workspaces
-                                .iter()
-                                .filter_map(|handle| state.workspace_state.workspace_info(handle))
-                                .find(|w| w.state.contains(ext_workspace_handle_v1::State::Active))
-                        }) {
-                            if let Some(cosmic_handle) = &w.cosmic_handle {
-                                cosmic_handle.set_tiling_state(autotile);
-                                state
-                                    .workspace_state
-                                    .workspace_manager()
-                                    .get()
-                                    .unwrap()
-                                    .commit();
-                            }
+                    Event::Msg(AppRequest::Refresh) => {
+                        if let Some(tiling) = state.tiling_state() {
+                            let snapshot = state.snapshot(tiling);
+                            let _ = block_on(state.tx.send(snapshot));
                         }
                     }
                     Event::Msg(AppRequest::DefaultBehavior(tiling)) => {
@@ -158,7 +149,7 @@ pub fn spawn_workspaces(tx: mpsc::Sender<TilingState>) -> SyncSender<AppRequest>
 #[derive(Debug)]
 pub struct State {
     running: bool,
-    tx: mpsc::Sender<TilingState>,
+    tx: mpsc::Sender<WorkspaceSnapshot>,
     configured_output: String,
     expected_output: Option<WlOutput>,
     output_state: OutputState,
@@ -170,6 +161,13 @@ pub struct State {
 }
 
 impl State {
+    fn snapshot(&self, tiling: TilingState) -> WorkspaceSnapshot {
+        WorkspaceSnapshot {
+            tiling,
+            mode: crate::dbus::active_mode(&self.configured_output).ok(),
+        }
+    }
+
     pub fn tiling_state(&self) -> Option<TilingState> {
         self.workspace_state.workspace_groups().find_map(|g| {
             if g.outputs
@@ -223,7 +221,8 @@ impl OutputHandler for State {
             self.expected_output = Some(output);
             if self.have_workspaces {
                 if let Some(s) = self.tiling_state() {
-                    let _ = block_on(self.tx.send(s));
+                    let snapshot = self.snapshot(s);
+                    let _ = block_on(self.tx.send(snapshot));
                 }
             }
         }
@@ -258,7 +257,8 @@ impl WorkspaceHandler for State {
     fn done(&mut self) {
         self.have_workspaces = true;
         if let Some(s) = self.tiling_state() {
-            let _ = block_on(self.tx.send(s));
+            let snapshot = self.snapshot(s);
+            let _ = block_on(self.tx.send(snapshot));
         }
     }
 }

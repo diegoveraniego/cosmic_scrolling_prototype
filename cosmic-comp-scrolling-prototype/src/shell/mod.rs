@@ -420,7 +420,6 @@ fn create_workspace_from_pinned(
     output: &Output,
     group_handle: &WorkspaceGroupHandle,
     active: bool,
-    tiling_engine: TilingEngine,
     theme: cosmic::Theme,
     appearance: AppearanceConfig,
 ) -> Workspace {
@@ -456,7 +455,6 @@ fn create_workspace_from_pinned(
         pinned,
         workspace_handle,
         output.clone(),
-        tiling_engine,
         theme.clone(),
         appearance,
     )
@@ -527,6 +525,10 @@ impl WorkspaceSet {
                 .for_each(|(mapped, _)| mapped.force_redraw());
             workspace.dirty.store(true, Ordering::Relaxed);
         }
+    }
+
+    fn set_default_tiling_engine(&mut self, tiling_engine: TilingEngine) {
+        self.tiling_engine = tiling_engine;
     }
 
     fn activate(
@@ -873,10 +875,6 @@ impl Workspaces {
         }
     }
 
-    pub fn effective_layout(&self) -> WorkspaceLayout {
-        self.tiling_engine.effective_workspace_layout(self.layout)
-    }
-
     pub fn set_tiling_engine(&mut self, tiling_engine: TilingEngine) {
         self.tiling_engine = tiling_engine;
 
@@ -886,6 +884,14 @@ impl Workspaces {
         if let Some(set) = self.backup_set.as_mut() {
             set.set_tiling_engine(tiling_engine);
         }
+    }
+
+    pub fn active_workspace_for_output_name(&self, output_name: &str) -> Option<&Workspace> {
+        let (_, set) = self
+            .sets
+            .iter()
+            .find(|(output, _)| output.name() == output_name)?;
+        set.workspaces.get(set.active)
     }
 
     pub fn add_output(
@@ -902,7 +908,7 @@ impl Workspaces {
             .take()
             .map(|mut set| {
                 set.set_output(output, false);
-                set.set_tiling_engine(self.tiling_engine);
+                set.set_default_tiling_engine(self.tiling_engine);
                 set
             })
             .unwrap_or_else(|| {
@@ -925,7 +931,6 @@ impl Workspaces {
                 output,
                 &set.group,
                 false,
-                self.tiling_engine,
                 self.theme.clone(),
                 self.appearance,
             );

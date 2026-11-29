@@ -4,19 +4,15 @@ This source-only package comes from the `cosmic-applets` 1.0.15 workspace. Its
 `workspace = true` dependencies require the matching upstream workspace and
 lockfile; running Cargo directly in this directory is not a supported build.
 
-For development, match the exact upstream revision used by the installed
-`cosmic-applets` package, not only its semantic version. Pop!_OS may publish
-multiple dependency/API updates under the same 1.0.15 version. The final short
-hash in the package version identifies the matching `cosmic-applets` commit:
-
-```bash
-dpkg-query -W -f='${Version}\n' cosmic-applets
-```
+For development, match the upstream revision used by the installed
+`cosmic-applets` package. Pop!_OS package versions include a commit hash;
+Arch/CachyOS package versions resolve to the corresponding `epoch-<version>`
+release tag. The parent installer handles both forms.
 
 From the parent project, use the supported assembly/build procedure:
 
 ```bash
-./install.sh --build-only
+RUSTUP_TOOLCHAIN=stable ./install.sh --build-only
 ```
 
 It copies this applet into a disposable matching upstream workspace and takes
@@ -72,24 +68,21 @@ rm -f ~/.local/share/icons/hicolor/scalable/apps/com.system76.CosmicAppletWindow
 
 Run the applet with the modified compositor, then verify:
 
-1. **Floating** makes only the active workspace floating and does not change
-   the `tiling_engine` configuration value.
-2. **Tiling** enables tiling on the active workspace and writes `Classic` to
-   `com.system76.CosmicComp`'s `tiling_engine` entry.
-3. **Scrolling** enables tiling on the active workspace and writes `Scrolling`
-   to that same global entry.
-4. Moving between workspaces updates the selector from each workspace's tiling
-   state combined with the one global engine value.
-5. Changing the engine updates every already-tiled workspace while floating
-   workspaces continue to display **Floating**.
+1. **Floating** makes only the active workspace floating and preserves its
+   previous tiling engine.
+2. **Mosaic** enables COSMIC's Classic tiling engine on only the active workspace.
+3. **Scrolling** enables horizontal scrolling on only the active workspace.
+4. Moving between workspaces updates the selector from each workspace's mode.
+5. Leave one workspace in Mosaic and another in Scrolling; changing either
+   must leave the other unchanged, including its column position.
 6. The separate new-workspace **Tiled/Floating** choice still changes only the
-   default tiling state; a tiled new workspace uses the selected global engine.
-7. The panel icon distinguishes Floating, Classic Tiling, and Scrolling, while
+   default tiling state.
+7. The panel icon distinguishes Floating, Mosaic, and Scrolling, while
    active-hint and window-management controls continue to work.
 
-8. Rapid mode clicks must not leave the engine at an earlier requested mode;
-   the selector is temporarily disabled while its config write completes.
-   A failed engine write must not enable workspace tiling or show a false mode.
+8. Rapid mode clicks must not leave the workspace at an earlier requested mode;
+   the selector is disabled while its compositor request completes.
+   A failed request must not show a false mode.
 9. On multiple outputs, the applet must control its own panel output. Recheck
    after output removal/reconnection; it must never fall back to another output.
 

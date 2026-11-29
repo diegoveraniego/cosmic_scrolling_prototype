@@ -761,7 +761,7 @@ impl State {
 
         let a11y_state = A11yState::new::<State, _>(dh, client_not_sandboxed);
 
-        let dbus_state = DBusState::init(&handle);
+        let dbus_state = DBusState::init(&handle, shell.clone());
 
         State {
             common: Common {

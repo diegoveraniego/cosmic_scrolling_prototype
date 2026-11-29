@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{
-    fl,
+    dbus, fl,
     layout::{LayoutTransition, WorkspaceLayoutMode, derive_layout_mode, plan_layout_transition},
     wayland::AppRequest,
     wayland_subscription,
@@ -27,7 +27,7 @@ use cosmic::{
         segmented_control, text, toggler,
     },
 };
-use cosmic_comp_config::{CosmicCompConfig, TileBehavior};
+use cosmic_comp_config::{CosmicCompConfig, TileBehavior, TilingEngine};
 use cosmic_protocols::workspace::v2::client::zcosmic_workspace_handle_v2::TilingState;
 use std::thread;
 use tracing::error;
@@ -92,6 +92,7 @@ pub struct Window {
     new_workspace_entity: Entity,
     /// may not match the config value if behavior is per-workspace
     autotiled: bool,
+    current_engine: TilingEngine,
     layout_change_pending: bool,
     workspace_tx: Option<SyncSender<AppRequest>>,
 }
@@ -101,7 +102,7 @@ pub enum Message {
     TogglePopup,
     PopupClosed(Id),
     CurrentWorkspaceLayout(Entity),
-    LayoutChanged(Result<LayoutTransition, String>),
+    LayoutChanged(Result<(), String>),
     ToggleActiveHint(bool),
     MyConfigUpdate(Box<CosmicCompConfig>),
     WorkspaceUpdate(WorkspacesUpdate),
@@ -177,6 +178,7 @@ impl cosmic::Application for Window {
             core,
             popup: None,
             autotiled: config.autotile,
+            current_engine: config.tiling_engine,
             layout_change_pending: false,
             config,
             config_helper,
@@ -205,8 +207,16 @@ impl cosmic::Application for Window {
     fn update(&mut self, message: Self::Message) -> app::Task<Self::Message> {
         match message {
             Message::WorkspaceUpdate(msg) => match msg {
-                WorkspacesUpdate::State(state) => {
-                    self.autotiled = matches!(state, TilingState::TilingEnabled);
+                WorkspacesUpdate::State(snapshot) => {
+                    self.autotiled = matches!(snapshot.tiling, TilingState::TilingEnabled);
+                    if let Some(mode) = snapshot.mode {
+                        self.autotiled = mode != WorkspaceLayoutMode::Floating;
+                        if mode == WorkspaceLayoutMode::Tiling {
+                            self.current_engine = TilingEngine::Classic;
+                        } else if mode == WorkspaceLayoutMode::Scrolling {
+                            self.current_engine = TilingEngine::Scrolling;
+                        }
+                    }
                     self.sync_current_workspace_layout();
                 }
                 WorkspacesUpdate::Started(tx) => {
@@ -255,27 +265,17 @@ impl cosmic::Application for Window {
             Message::LayoutChanged(result) => {
                 self.layout_change_pending = false;
                 match result {
-                    Ok(transition) => {
-                        if let Some(engine) = transition.tiling_engine {
-                            self.config.tiling_engine = engine;
-                        }
-                        if let Some(tiled) = transition.workspace_tiled {
-                            let state = if tiled {
-                                TilingState::TilingEnabled
-                            } else {
-                                TilingState::FloatingOnly
-                            };
-                            if let Some(tx) = &self.workspace_tx {
-                                if let Err(err) = tx.try_send(AppRequest::TilingState(state)) {
-                                    error!(?err, "Failed to request workspace layout");
-                                }
+                    Ok(()) => {
+                        if let Some(tx) = &self.workspace_tx {
+                            if let Err(err) = tx.try_send(AppRequest::Refresh) {
+                                error!(?err, "Failed to refresh workspace mode");
                             }
                         }
                     }
-                    Err(err) => error!(%err, "Failed to change tiling engine"),
+                    Err(err) => error!(%err, "Failed to change workspace mode"),
                 }
                 // Workspace state is confirmed by the protocol subscription.
-                // A failed write must never leave an optimistic selection behind.
+                // A failed request must never leave an optimistic selection behind.
                 self.sync_current_workspace_layout();
             }
             Message::ToggleActiveHint(toggled) => {
@@ -325,7 +325,7 @@ impl cosmic::Application for Window {
             Message::OpenSettings => {
                 let mut cmd = std::process::Command::new("cosmic-settings");
                 cmd.arg("window-management");
-                tokio::spawn(cosmic::process::spawn(cmd));
+                tokio::spawn(cosmic_launch::process::spawn(cmd));
             }
         }
         Task::none()
@@ -366,7 +366,6 @@ impl cosmic::Application for Window {
                 column![
                     text::body(fl!("current-workspace-layout")),
                     current_workspace_layout_button,
-                    text::caption(fl!("tiling-engine-global")),
                 ]
                 .spacing(space_xxxs)
             )),
@@ -424,7 +423,7 @@ impl cosmic::Application for Window {
 
 impl Window {
     fn current_workspace_layout(&self) -> WorkspaceLayoutMode {
-        derive_layout_mode(self.autotiled, self.config.tiling_engine)
+        derive_layout_mode(self.autotiled, self.current_engine)
     }
 
     fn sync_current_workspace_layout(&mut self) {
@@ -442,23 +441,17 @@ impl Window {
         if self.layout_change_pending || self.workspace_tx.is_none() {
             return Task::none();
         }
-        let transition =
-            plan_layout_transition(self.autotiled, self.config.tiling_engine, requested);
+        let transition = plan_layout_transition(self.autotiled, self.current_engine, requested);
         if transition == LayoutTransition::default() {
             self.sync_current_workspace_layout();
             return Task::none();
         }
 
         self.layout_change_pending = true;
-        let helper = self.config_helper.clone();
+        let output_name = std::env::var("COSMIC_PANEL_OUTPUT").unwrap_or_default();
         cosmic::task::future(async move {
             let result = tokio::task::spawn_blocking(move || {
-                if let Some(engine) = transition.tiling_engine {
-                    helper
-                        .set("tiling_engine", engine)
-                        .map_err(|err| err.to_string())?;
-                }
-                Ok(transition)
+                dbus::set_active_mode(&output_name, requested).map_err(|err| err.to_string())
             })
             .await
             .unwrap_or_else(|err| Err(err.to_string()));

@@ -1,9 +1,11 @@
 use crate::{
+    shell::Shell,
     state::{BackendData, Common, State},
     utils::prelude::OutputExt,
 };
 use anyhow::{Context, Result};
 use calloop::{InsertError, LoopHandle, stream::StreamSource};
+use cosmic_comp_config::TilingEngine;
 use cosmic_comp_config::output::comp::OutputState;
 use std::{
     cell::{RefCell, RefMut},
@@ -16,6 +18,7 @@ use tracing::{error, warn};
 pub mod a11y_keyboard_monitor;
 use a11y_keyboard_monitor::A11yKeyboardMonitorState;
 pub mod ei;
+mod layout_control;
 #[cfg(feature = "logind")]
 pub mod logind;
 mod name_owners;
@@ -32,11 +35,69 @@ struct DBusStateInner {
     system_conn: zbus::Result<zbus::Connection>,
     a11y_keyboard_monitor: RefCell<Option<a11y_keyboard_monitor::A11yKeyboardMonitorState>>,
     ei_sender: Arc<Mutex<Option<calloop::channel::Sender<crate::libei::EiRequest>>>>,
+    layout_sender: Arc<Mutex<calloop::channel::Sender<layout_control::LayoutRequest>>>,
+    shell: Arc<parking_lot::RwLock<Shell>>,
 }
 
 impl DBusState {
-    pub fn init(evlh: &LoopHandle<'static, State>) -> Self {
+    pub fn init(evlh: &LoopHandle<'static, State>, shell: Arc<parking_lot::RwLock<Shell>>) -> Self {
         let (source, executor) = calloop::futures::executor().unwrap();
+        let (layout_sender, layout_requests) = calloop::channel::channel();
+        evlh.insert_source(layout_requests, |event, _, state| {
+            if let calloop::channel::Event::Msg(layout_control::LayoutRequest {
+                workspace,
+                mode,
+                reply,
+            }) = event
+            {
+                crate::config::quiesce_tiling_engine_interactions(state);
+                if let Some(gesture) = state.common.gesture_state.as_mut() {
+                    gesture.action = None;
+                }
+                let mut workspace_update = state.common.workspace_state.update();
+                let result = {
+                    let mut shell = state.common.shell.write();
+                    shell.cancel_keyboard_swap();
+                    let seat = shell.seats.last_active().clone();
+                    if let Some(workspace) = shell.workspaces.space_for_handle_mut(&workspace) {
+                        let output = workspace.output.clone();
+                        let engine = match mode {
+                            layout_control::LayoutMode::Floating => None,
+                            layout_control::LayoutMode::Mosaic => Some(TilingEngine::Classic),
+                            layout_control::LayoutMode::Scrolling => Some(TilingEngine::Scrolling),
+                        };
+                        if let Some(engine) = engine
+                            && workspace.tiling_layer.mode() != engine
+                        {
+                            workspace.tiling_layer.set_mode(engine);
+                            workspace
+                                .tiling_layer
+                                .mapped()
+                                .for_each(|(mapped, _)| mapped.force_redraw());
+                            workspace
+                                .dirty
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        let should_tile = engine.is_some();
+                        if workspace.tiling_enabled != should_tile {
+                            workspace.set_tiling(should_tile, &seat, &mut workspace_update);
+                        }
+                        if workspace.pinned {
+                            shell.workspaces.persist(&state.common.config);
+                        }
+                        Ok(output)
+                    } else {
+                        Err("Workspace no longer exists".to_string())
+                    }
+                };
+                drop(workspace_update);
+                if let Ok(output) = &result {
+                    state.backend.schedule_render(output);
+                }
+                let _ = reply.send(result.map(|_| ()));
+            }
+        })
+        .unwrap();
         let session_conn = futures_executor::block_on(zbus::Connection::session());
         let system_conn = futures_executor::block_on(zbus::Connection::system());
         let state = Self(Rc::new(DBusStateInner {
@@ -46,6 +107,8 @@ impl DBusState {
             system_conn,
             a11y_keyboard_monitor: RefCell::new(None),
             ei_sender: Arc::new(Mutex::new(None)),
+            layout_sender: Arc::new(Mutex::new(layout_sender)),
+            shell,
         }));
         evlh.insert_source(source, |_, _, _| {}).unwrap();
         let state_clone = state.clone();
@@ -89,6 +152,7 @@ impl DBusState {
 
 async fn init_session(state: &DBusState) -> zbus::Result<()> {
     let conn = state.session_conn().await?;
+    layout_control::init(conn, state.0.shell.clone(), state.0.layout_sender.clone()).await?;
     let name_owners = name_owners::NameOwners::new(conn, &state.0.executor).await?;
     let a11y_keyboard_monitor_state =
         A11yKeyboardMonitorState::new(conn, &name_owners, &state.0.executor).await?;

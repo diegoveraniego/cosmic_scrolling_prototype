@@ -9,6 +9,7 @@ parallel-test-install = []
 
 [dependencies]
 libcosmic.workspace = true
+cosmic-launch = { workspace = true, features = ["systemd", "tokio"] }
 anyhow.workspace = true
 cctk.workspace = true
 cosmic-comp-config = { path = "../cosmic-comp/cosmic-comp-config" }
@@ -23,3 +24,4 @@ tokio.workspace = true
 tracing-log.workspace = true
 tracing-subscriber.workspace = true
 tracing.workspace = true
+zbus = { version = "5.14.0", features = ["blocking"] }

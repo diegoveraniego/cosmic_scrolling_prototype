@@ -787,7 +787,7 @@ fn update_input(state: &mut State) {
 /// one to survive an engine switch could restore geometry from the old engine on
 /// its next event. Other pointer, touch, and keyboard grabs are deliberately left
 /// alone.
-fn quiesce_tiling_engine_interactions(state: &mut State) {
+pub(crate) fn quiesce_tiling_engine_interactions(state: &mut State) {
     let seats = state
         .common
         .shell

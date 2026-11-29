@@ -3,6 +3,7 @@
 
 use crate::window::Window;
 
+mod dbus;
 mod layout;
 mod localize;
 mod wayland;

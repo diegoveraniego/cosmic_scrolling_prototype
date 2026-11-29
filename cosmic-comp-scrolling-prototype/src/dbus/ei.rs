@@ -75,6 +75,5 @@ pub async fn init(
     conn.object_server()
         .at("/com/system76/CosmicComp/Ei", ei)
         .await?;
-    conn.request_name("com.system76.CosmicComp").await?;
     Ok(())
 }

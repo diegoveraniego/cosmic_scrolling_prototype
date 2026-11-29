@@ -46,9 +46,8 @@ Build and install the isolated COSMIC Scrolling Test login session.
                       the private prefix still live in this project.
 
 Environment:
-  COSMIC_APPLETS_REV  Exact cosmic-applets Git revision. If unset, the final
-                      component of the installed cosmic-applets package version
-                      is used.
+  COSMIC_APPLETS_REV  Exact cosmic-applets Git revision or tag. If unset,
+                      derive it from the installed Arch or Debian package.
 EOF
         exit 0
         ;;
@@ -117,15 +116,28 @@ fi
 
 case "${COSMIC_APPLETS_REV:-}" in
     '')
-        need_command dpkg-query
-        PACKAGE_VERSION=$(dpkg-query -W -f='${Version}\n' cosmic-applets 2>/dev/null) \
-            || die "cannot read the installed cosmic-applets version; set COSMIC_APPLETS_REV"
-        APPLETS_REV=${PACKAGE_VERSION##*~}
-        case "$APPLETS_REV" in
-            ''|*[!0-9a-fA-F]*)
-                die "cannot derive a Git revision from cosmic-applets version '$PACKAGE_VERSION'; set COSMIC_APPLETS_REV"
-                ;;
-        esac
+        if command -v pacman >/dev/null 2>&1; then
+            PACKAGE_VERSION=$(pacman -Q cosmic-applets 2>/dev/null | awk '{print $2}') \
+                || die "cannot read the installed cosmic-applets version; set COSMIC_APPLETS_REV"
+            APPLETS_VERSION=${PACKAGE_VERSION#*:}
+            APPLETS_VERSION=${APPLETS_VERSION%-*}
+            case "$APPLETS_VERSION" in
+                ''|*[!0-9A-Za-z._+-]*)
+                    die "cannot derive a release tag from cosmic-applets version '$PACKAGE_VERSION'; set COSMIC_APPLETS_REV"
+                    ;;
+            esac
+            APPLETS_REV=epoch-$APPLETS_VERSION
+        else
+            need_command dpkg-query
+            PACKAGE_VERSION=$(dpkg-query -W -f='${Version}\n' cosmic-applets 2>/dev/null) \
+                || die "cannot read the installed cosmic-applets version; set COSMIC_APPLETS_REV"
+            APPLETS_REV=${PACKAGE_VERSION##*~}
+            case "$APPLETS_REV" in
+                ''|*[!0-9a-fA-F]*)
+                    die "cannot derive a Git revision from cosmic-applets version '$PACKAGE_VERSION'; set COSMIC_APPLETS_REV"
+                    ;;
+            esac
+        fi
         ;;
     *) APPLETS_REV=$COSMIC_APPLETS_REV ;;
 esac

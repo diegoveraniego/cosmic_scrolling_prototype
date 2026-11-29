@@ -1,9 +1,7 @@
-# COSMIC Scrolling prototype
+# COSMIC per-workspace layout prototype
 
 > [!WARNING]
-> **Unmaintained proof of concept.** Not a System76 project, the COSMIC
-> developers will not support it, and neither will I. No issues, no fixes, no
-> guarantees. Feel free to **Fork it, refactor it, update it.**
+> This is a development fork of [Miguel's scrolling prototype](https://github.com/miguel-das/cosmic_scrolling_prototype), not a System76 project. Use its separate test session while the compositor changes are being validated.
 >
 > **Written with GPT 5.6 Sol.** This code was AI-generated step by step and tested by myself.
 
@@ -14,7 +12,7 @@ https://github.com/user-attachments/assets/8e0f6924-a481-40ec-9e68-0179c21bd718
 This project installs a separate **COSMIC Scrolling Test** login session using:
 
 - the scrolling compositor from `cosmic-comp-scrolling-prototype`; and
-- the modified Window Layout applet with **Floating**, **Tiling**, and
+- the modified Window Layout applet with **Floating**, **Mosaic**, and
   **Scrolling** modes.
 
 It does not replace the normal COSMIC compositor, applet, login session, or
@@ -42,6 +40,11 @@ sudo apt install \
     libdisplay-info-dev
 ```
 
+On Arch/CachyOS, the equivalent packages are `base-devel cmake mesa fontconfig
+libinput pixman seatd systemd wayland libxcb libxkbcommon libdisplay-info`.
+The installer resolves the `epoch-<version>` tag from the installed
+`cosmic-applets` package. For example, COSMIC 1.12 uses `epoch-1.12.0`.
+
 You also need a Rust toolchain new enough for `rust-version = "1.93"`
 (`Cargo.toml`) and the 2024 edition. Debian/Ubuntu's packaged `rustc`/`cargo`
 are normally far too old for this; install a current toolchain with
@@ -61,7 +64,7 @@ Run as your normal user, not with `sudo`:
 ```bash
 cd /path/to/project
 chmod +x install.sh uninstall.sh
-./install.sh
+RUSTUP_TOOLCHAIN=stable ./install.sh
 ```
 
 The installer detects the compatible `cosmic-applets` Git revision from the
@@ -109,13 +112,16 @@ manager on logout. Keep this checkout in place while it is installed.
 The Window Layout applet provides:
 
 - **Floating** — disables tiling on the current workspace.
-- **Tiling** — enables COSMIC's Classic tiling engine.
+- **Mosaic** — enables COSMIC's Classic tiling engine.
 - **Scrolling** — enables the horizontal scrolling tiling engine.
 
-**The engine choice is global:** Tiling/Scrolling changes every tiled
-workspace. Floating changes only the active workspace and preserves the
-selected engine. The separate **New workspace behavior** control chooses
-Tiled/Floating defaults; it does not select an engine.
+Each choice changes only the workspace active on that panel's output. Changing
+workspaces restores that workspace's mode. Floating preserves the workspace's
+last tiling engine, so switching back selects that engine again.
+**New workspace behavior** still chooses the default Tiled/Floating state.
+Pinned workspaces save their mode across logout. COSMIC's ordinary unpinned
+workspaces are recreated at login, so their mode choices last for the running
+session.
 
 Scrolling keyboard and touchpad controls:
 
@@ -132,12 +138,14 @@ Scrolling keyboard and touchpad controls:
 Pointer window placement and horizontal or vertical mouse resizing are also
 supported.
 
-To switch engines from a terminal inside the test session:
+To switch the active workspace from a terminal inside the test session, use
+its output name (for example `eDP-1`):
 
 ```bash
-MODE_FILE="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1/tiling_engine"
-printf '%s\n' Scrolling >"$MODE_FILE"
-printf '%s\n' Classic >"$MODE_FILE"
+busctl --user call com.system76.CosmicComp \
+  /com/system76/CosmicComp/ScrollingLayout \
+  com.system76.CosmicComp.ScrollingLayout SetActiveMode \
+  ss eDP-1 Scrolling
 ```
 
 ## Verify
@@ -170,9 +178,10 @@ greeter or press `Ctrl+Alt+F3`, log in, and run the uninstaller.
 
 ## Review and validation
 
-The compositor's Classic width-animation correction remains restricted to
-Scrolling; Classic preserves upstream rendering behavior. The applet uses the
-same `tiling_engine` setting and workspace protocol as this prototype.
+The applet and compositor exchange active-workspace modes over the test
+compositor's session D-Bus interface. The existing workspace protocol still
+reports whether tiling is enabled. The global `tiling_engine` configuration is
+only the default for new workspaces and an explicit global override.
 
 Automated applet layout tests run during installation. Script checks can be
 run without a live session:
@@ -182,7 +191,7 @@ python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s cosmic-comp-scrolling-prototype/tests -v
 ```
 
-Before relying on a new build, check Floating/Tiling/Scrolling, workspace
+Before relying on a new build, check Floating/Mosaic/Scrolling, workspace
 switches, the three icons, and logout back into normal COSMIC. See the
 [applet checks](cosmic-ext-applet-scrolling-tiling/README.md#manual-checks).
 Also check compositor focus, window placement, resizing, and engine transitions.

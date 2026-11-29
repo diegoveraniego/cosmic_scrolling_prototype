@@ -1188,14 +1188,11 @@ impl State {
                             {
                                 natural_scroll = natural;
                             }
-                            let workspace_layout = self
-                                .common
-                                .config
-                                .cosmic_conf
-                                .tiling_engine
-                                .effective_workspace_layout(
-                                    self.common.config.cosmic_conf.workspaces.workspace_layout,
-                                );
+                            let workspace_layout = if gesture_state.scrolling_pan_target.is_some() {
+                                WorkspaceLayout::Vertical
+                            } else {
+                                self.common.config.cosmic_conf.workspaces.workspace_layout
+                            };
                             activate_action = match gesture_state.fingers {
                                 3 => matches!(
                                     gesture_state.direction,

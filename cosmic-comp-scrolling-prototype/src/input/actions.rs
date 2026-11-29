@@ -162,12 +162,20 @@ impl State {
     ) {
         use shortcuts::Action;
 
+        let configured_workspace_layout =
+            self.common.config.cosmic_conf.workspaces.workspace_layout;
         let effective_workspace_layout = self
             .common
-            .config
-            .cosmic_conf
-            .tiling_engine
-            .effective_workspace_layout(self.common.config.cosmic_conf.workspaces.workspace_layout);
+            .shell
+            .read()
+            .active_space(&seat.active_output())
+            .map(|workspace| {
+                workspace
+                    .tiling_layer
+                    .mode()
+                    .effective_workspace_layout(configured_workspace_layout)
+            })
+            .unwrap_or(configured_workspace_layout);
 
         match action {
             Action::Terminate => {

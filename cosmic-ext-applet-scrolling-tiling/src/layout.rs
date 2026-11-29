@@ -11,7 +11,7 @@ pub enum WorkspaceLayoutMode {
     Scrolling,
 }
 
-/// Independent changes required to reach a requested layout.
+/// Local state fields changed by a confirmed compositor mode request.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LayoutTransition {
     pub tiling_engine: Option<TilingEngine>,
@@ -60,7 +60,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn floating_workspace_hides_the_global_engine() {
+    fn floating_workspace_hides_its_engine() {
         assert_eq!(
             derive_layout_mode(false, TilingEngine::Classic),
             WorkspaceLayoutMode::Floating
@@ -72,7 +72,7 @@ mod tests {
     }
 
     #[test]
-    fn tiled_workspace_uses_the_global_engine() {
+    fn tiled_workspace_uses_its_engine() {
         assert_eq!(
             derive_layout_mode(true, TilingEngine::Classic),
             WorkspaceLayoutMode::Tiling
@@ -140,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn independent_updates_converge_in_either_order() {
+    fn transition_fields_converge_in_either_order() {
         let requested = WorkspaceLayoutMode::Scrolling;
         let transition = plan_layout_transition(false, TilingEngine::Classic, requested);
 

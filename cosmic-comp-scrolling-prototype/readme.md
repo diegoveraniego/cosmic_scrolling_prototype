@@ -10,7 +10,7 @@ settings. The rest of the desktop comes from the installed system COSMIC
 session. When the parent suite's `install.sh` has built the modified applet,
 this launcher also uses its owned `.cosmic-scrolling/prefix` for the Window
 Layout applet and icons. Without that optional installation, it uses system
-applets; use the CLI below to select Classic or Scrolling. For the complete
+applets; use the CLI below to select a workspace mode. For the complete
 compositor + applet installation, follow the [parent README](../README.md).
 
 No repository path is hardcoded. The installer creates
@@ -101,48 +101,21 @@ Super+Ctrl+Up / Super+Ctrl+Down
 Do not set `COSMIC_BACKEND=winit` for this login session. Automatic backend
 selection uses the normal KMS backend.
 
-## Switch tiling mode from the CLI
+## Switch workspace mode from the CLI
 
-Run these commands from a terminal inside **COSMIC Scrolling Test**. The test
-launcher sets `XDG_CONFIG_HOME` to this clone's isolated configuration, so the
-commands do not modify the normal COSMIC session.
-
-Switch immediately to Scrolling mode:
+Run this from a terminal inside **COSMIC Scrolling Test**. Replace `eDP-1` with
+the output name shown by COSMIC Display Settings. The request applies to the
+workspace active on that output when the command is sent.
 
 ```bash
-MODE_FILE="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1/tiling_engine"
-printf '%s\n' Scrolling >"$MODE_FILE"
+busctl --user call com.system76.CosmicComp \
+  /com/system76/CosmicComp/ScrollingLayout \
+  com.system76.CosmicComp.ScrollingLayout SetActiveMode \
+  ss eDP-1 Scrolling
 ```
 
-Switch immediately to Classic mode:
-
-```bash
-MODE_FILE="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1/tiling_engine"
-printf '%s\n' Classic >"$MODE_FILE"
-```
-
-For repeated testing, define a helper once in that terminal:
-
-```bash
-MODE_FILE="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1/tiling_engine"
-set_tiling_mode() {
-    case "$1" in
-        Classic|Scrolling) printf '%s\n' "$1" >"$MODE_FILE" ;;
-        *) printf 'Usage: set_tiling_mode Classic|Scrolling\n' >&2; return 2 ;;
-    esac
-}
-```
-
-Then use:
-
-```bash
-set_tiling_mode Scrolling
-set_tiling_mode Classic
-```
-
-Values are case-sensitive and must be exactly `Classic` or `Scrolling`. The
-running compositor watches this setting, so logging out or restarting it is not
-required. Check the active configured value with `cat "$MODE_FILE"`.
+Use `Floating`, `Mosaic`, or `Scrolling` as the final argument. To inspect the
+active mode, call `GetActiveMode` with signature `s` and the output name.
 
 ## Remove the test session
 

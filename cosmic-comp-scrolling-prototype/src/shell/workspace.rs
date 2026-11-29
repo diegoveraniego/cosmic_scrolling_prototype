@@ -421,11 +421,11 @@ impl Workspace {
         pinned: &PinnedWorkspace,
         handle: WorkspaceHandle,
         output: Output,
-        tiling_engine: TilingEngine,
         theme: cosmic::Theme,
         appearance: AppearanceConfig,
     ) -> Self {
-        let tiling_layer = TilingLayout::new(theme.clone(), appearance, &output, tiling_engine);
+        let tiling_layer =
+            TilingLayout::new(theme.clone(), appearance, &output, pinned.tiling_engine);
         let floating_layer = FloatingLayout::new(theme, appearance, &output);
         let output_match = output_match_for_output(&output);
 
@@ -465,6 +465,7 @@ impl Workspace {
                     edid: output.edid,
                 },
                 tiling_enabled: self.tiling_enabled,
+                tiling_engine: self.tiling_layer.mode(),
                 id: self.id.clone(),
                 name: self.name.clone(),
             })
