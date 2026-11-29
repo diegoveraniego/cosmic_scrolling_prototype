@@ -150,8 +150,8 @@ mkdir -p -- "$STATE_ROOT" "$PREFIX/bin" "$PREFIX/share/applications" \
     "$PREFIX/share/icons/hicolor/scalable/apps" "$CARGO_TARGET"
 
 note "Building the scrolling compositor..."
-(cd -- "$COMP_ROOT" && cargo build --locked)
-COMPOSITOR="$COMP_ROOT/target/debug/cosmic-comp"
+(cd -- "$COMP_ROOT" && cargo build --release --locked)
+COMPOSITOR="$COMP_ROOT/target/release/cosmic-comp"
 [ -x "$COMPOSITOR" ] || die "Cargo completed but the compositor is missing: $COMPOSITOR"
 
 if [ ! -d "$UPSTREAM_REPO/.git" ]; then
@@ -287,10 +287,10 @@ CARGO_TARGET_DIR="$CARGO_TARGET" cargo update \
 CARGO_TARGET_DIR="$CARGO_TARGET" cargo test --locked \
     --manifest-path "$STAGING_WORKSPACE/Cargo.toml" \
     -p cosmic-applet-tiling
-CARGO_TARGET_DIR="$CARGO_TARGET" cargo build --locked \
+CARGO_TARGET_DIR="$CARGO_TARGET" cargo build --release --locked \
     --manifest-path "$STAGING_WORKSPACE/Cargo.toml" \
     -p cosmic-applet-tiling
-APPLET_BINARY="$CARGO_TARGET/debug/cosmic-applet-tiling"
+APPLET_BINARY="$CARGO_TARGET/release/cosmic-applet-tiling"
 [ -x "$APPLET_BINARY" ] || die "Cargo completed but the applet is missing: $APPLET_BINARY"
 
 if [ -e "$BUILD_WORKSPACE" ] || [ -L "$BUILD_WORKSPACE" ]; then
@@ -304,7 +304,7 @@ install -m 0755 "$APPLET_BINARY" "$PREFIX/bin/cosmic-applet-tiling.new"
 mv -fT -- "$PREFIX/bin/cosmic-applet-tiling.new" "$PREFIX/bin/cosmic-applet-tiling"
 # This path is relative to .cosmic-scrolling/prefix/bin, keeping the symlink
 # portable and free of checkout/user-specific path information.
-ln -sfnT -- ../../../cosmic-comp-scrolling-prototype/target/debug/cosmic-comp \
+ln -sfnT -- ../../../cosmic-comp-scrolling-prototype/target/release/cosmic-comp \
     "$PREFIX/bin/cosmic-comp"
 PRIVATE_DESKTOP="$PREFIX/share/applications/com.system76.CosmicAppletTiling.desktop"
 # COSMIC applets are hidden panel plugins and do not need an application-menu
@@ -323,7 +323,7 @@ done
 cat >"$STATE_ROOT/manifest" <<EOF
 owner=$OWNER_ID
 cosmic_applets_revision=$RESOLVED_REV
-compositor=cosmic-comp-scrolling-prototype/target/debug/cosmic-comp
+compositor=cosmic-comp-scrolling-prototype/target/release/cosmic-comp
 applet=.cosmic-scrolling/prefix/bin/cosmic-applet-tiling
 launcher=cosmic-comp-scrolling-prototype/start-scrolling-session.sh
 EOF

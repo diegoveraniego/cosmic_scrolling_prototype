@@ -76,6 +76,16 @@ pub(super) struct ScrollingLayout {
     pending_center: Option<NodeId>,
 }
 
+#[derive(Clone, Copy)]
+enum ConfigurePolicy<'a> {
+    All,
+    SizeChanged,
+    LiveResize {
+        resized_tiles: &'a [NodeId],
+        final_configure: bool,
+    },
+}
+
 impl Default for ScrollingLayout {
     fn default() -> Self {
         Self::new()
@@ -111,7 +121,32 @@ impl ScrollingLayout {
         gaps: (i32, i32),
         requested_focus: Option<&NodeId>,
     ) -> Option<TilingBlocker> {
-        self.update_positions_internal(output, tree, gaps, requested_focus, false, None)
+        self.update_positions_internal(
+            output,
+            tree,
+            gaps,
+            requested_focus,
+            false,
+            ConfigurePolicy::All,
+        )
+    }
+
+    /// Focusing an existing column moves the view without resizing its tiles.
+    pub(super) fn update_positions_for_focus(
+        &mut self,
+        output: &Output,
+        tree: &mut Tree<Data>,
+        gaps: (i32, i32),
+        requested_focus: &NodeId,
+    ) -> Option<TilingBlocker> {
+        self.update_positions_internal(
+            output,
+            tree,
+            gaps,
+            Some(requested_focus),
+            false,
+            ConfigurePolicy::SizeChanged,
+        )
     }
 
     /// Apply geometry without focus visibility or single-tile centering moving
@@ -122,7 +157,18 @@ impl ScrollingLayout {
         tree: &mut Tree<Data>,
         gaps: (i32, i32),
     ) -> Option<TilingBlocker> {
-        self.update_positions_internal(output, tree, gaps, None, true, None)
+        self.update_positions_internal(output, tree, gaps, None, true, ConfigurePolicy::All)
+    }
+
+    /// Panning only moves windows; their sizes and tiling state do not change.
+    /// Avoid sending a configure to every client for each touchpad update.
+    pub(super) fn update_positions_for_pan(
+        &mut self,
+        output: &Output,
+        tree: &mut Tree<Data>,
+        gaps: (i32, i32),
+    ) -> Option<TilingBlocker> {
+        self.update_positions_internal(output, tree, gaps, None, true, ConfigurePolicy::SizeChanged)
     }
 
     /// Apply direct pointer-resize geometry immediately while limiting client
@@ -143,10 +189,14 @@ impl ScrollingLayout {
             gaps,
             None,
             true,
-            Some((resized_tiles, final_configure)),
+            ConfigurePolicy::LiveResize {
+                resized_tiles,
+                final_configure,
+            },
         )
     }
 
+    #[profiling::function]
     fn update_positions_internal(
         &mut self,
         output: &Output,
@@ -154,7 +204,7 @@ impl ScrollingLayout {
         gaps: (i32, i32),
         requested_focus: Option<&NodeId>,
         preserve_viewport: bool,
-        live_resize: Option<(&[NodeId], bool)>,
+        configure_policy: ConfigurePolicy<'_>,
     ) -> Option<TilingBlocker> {
         let requested_center = self.pending_center.take();
         let preserved_viewport = preserve_viewport.then_some(self.model.viewport_x);
@@ -192,8 +242,6 @@ impl ScrollingLayout {
             .collect::<Vec<_>>();
         self.model.reconcile(tile_ids);
 
-        let is_live_resize = live_resize.is_some();
-
         let usable = layer_map_for_output(output).non_exclusive_zone().as_local();
         let viewport = scrolling_viewport(usable, gaps);
         let inner = gaps.1.max(0);
@@ -222,11 +270,12 @@ impl ScrollingLayout {
 
         let mut geometries = HashMap::new();
         let mut configures = Vec::new();
+        let mut column_x = f64::from(origin.0) - self.model.viewport_x;
 
         for (index, column) in self.model.columns.iter().enumerate() {
-            let x =
-                f64_to_i32(origin.0 as f64 + self.model.layout_x(index) - self.model.viewport_x);
+            let x = f64_to_i32(column_x);
             let column_width = self.model.column_width(index);
+            column_x += f64::from(column_width) + f64::from(inner);
             let weights = column
                 .tiles
                 .iter()
@@ -255,17 +304,18 @@ impl ScrollingLayout {
                         if !(mapped.is_fullscreen(true) || mapped.is_maximized(true)) {
                             mapped.set_tiled(true);
                             mapped.set_geometry(geometry.to_global(output));
-                            let should_configure = if is_live_resize {
-                                should_configure_live_resize(
-                                    live_resize.is_some_and(|(resized_tiles, _)| {
-                                        resized_tiles.contains(node_id)
-                                    }),
-                                    live_resize.is_some_and(|(_, final_configure)| final_configure),
+                            let should_configure = match configure_policy {
+                                ConfigurePolicy::All => true,
+                                ConfigurePolicy::SizeChanged => size_changed,
+                                ConfigurePolicy::LiveResize {
+                                    resized_tiles,
+                                    final_configure,
+                                } => should_configure_live_resize(
+                                    resized_tiles.contains(node_id),
+                                    final_configure,
                                     size_changed,
                                     mapped.active_window().latest_size_committed(),
-                                )
-                            } else {
-                                true
+                                ),
                             };
                             if should_configure && let Some(serial) = mapped.configure() {
                                 configures.push((mapped.active_window(), serial));
@@ -851,6 +901,7 @@ impl<T> ColumnModel<T>
 where
     T: Clone + Eq,
 {
+    #[profiling::function]
     fn reconcile(&mut self, mapped: impl IntoIterator<Item = T>) {
         let mut mapped_tiles = Vec::new();
         for tile in mapped {

@@ -29,8 +29,8 @@ case "$DESTDIR" in
     *) echo "DESTDIR must be an absolute directory." >&2; exit 2 ;;
 esac
 
-if [ ! -x "$PROJECT_ROOT/target/debug/cosmic-comp" ]; then
-    echo "Build the compositor first: cd \"$PROJECT_ROOT\" && cargo build --locked" >&2
+if [ ! -x "$PROJECT_ROOT/target/release/cosmic-comp" ]; then
+    echo "Build the compositor first: cd \"$PROJECT_ROOT\" && cargo build --release --locked" >&2
     exit 1
 fi
 if [ ! -x "$PROJECT_ROOT/start-scrolling-session.sh" ]; then

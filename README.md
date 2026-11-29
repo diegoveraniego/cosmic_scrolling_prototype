@@ -74,6 +74,10 @@ installed package. If detection fails, provide it explicitly:
 COSMIC_APPLETS_REV='matching-commit' ./install.sh
 ```
 
+The compositor and private applet are built with Cargo's optimized release
+profile. This matters for animation smoothness; the debug profile is intended
+for development and profiling, not daily use.
+
 The applet is assembled against that upstream workspace in `.cosmic-scrolling/`.
 Its config source is copied from **`cosmic-comp-scrolling-prototype`**, not the
 unmodified `cosmic-comp` reference folder. The installer tests the applet,
@@ -158,6 +162,19 @@ than `/usr/bin`:
 readlink -f "$(command -v cosmic-comp)"
 readlink -f "$(command -v cosmic-applet-tiling)"
 ```
+
+## Performance and debugging
+
+The test login session uses the optimized release compositor. After rebuilding,
+log out and back into **COSMIC Scrolling Test** to run the new binary; rebuilding
+does not replace a compositor already running in memory.
+
+For a performance trace, build the compositor separately with
+`cargo build --features profile-with-tracy --profile fastdebug` from
+`cosmic-comp-scrolling-prototype` and connect Tracy to that profiling build.
+Scrolling's layout update, column reconciliation, and touchpad pan paths have
+profiling markers. The ordinary test session stays on the release build.
+Compositor logs are available with `journalctl -b _COMM=cosmic-comp`.
 
 ## Uninstall
 

@@ -2051,12 +2051,13 @@ impl TilingLayout {
         let mut tree = self.queue.trees.back().unwrap().0.copy_clone();
         let blocker =
             self.scrolling
-                .update_positions_ensuring(&self.output, &mut tree, gaps, Some(&node_id));
+                .update_positions_for_focus(&self.output, &mut tree, gaps, &node_id);
         self.push_scrolling_animation(tree, blocker);
     }
 
     /// Pan Scrolling geometry immediately. This changes only the virtual
     /// viewport; focus, tile order, and window sizes remain untouched.
+    #[profiling::function]
     pub fn pan_scrolling_viewport(&mut self, delta_x: f64) -> bool {
         if self.tiling_engine != TilingEngine::Scrolling || !delta_x.is_finite() {
             return false;
@@ -2070,7 +2071,7 @@ impl TilingLayout {
 
         let blocker = self
             .scrolling
-            .update_positions_ensuring(&self.output, &mut tree, gaps, None);
+            .update_positions_for_pan(&self.output, &mut tree, gaps);
         self.queue.push_direct_tree(tree, blocker);
         true
     }

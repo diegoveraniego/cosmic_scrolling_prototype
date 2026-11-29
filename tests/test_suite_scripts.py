@@ -23,7 +23,7 @@ class SuiteScripts(unittest.TestCase):
         for name in ('install-scrolling-session.sh', 'start-scrolling-session.sh',
                      'cosmic-scrolling-test.desktop'):
             shutil.copy2(SOURCE / self.comp.name / name, self.comp / name)
-        binary = self.comp / 'target/debug/cosmic-comp'
+        binary = self.comp / 'target/release/cosmic-comp'
         binary.parent.mkdir(parents=True)
         binary.write_text('#!/bin/sh\nexit 0\n')
         binary.chmod(0o755)
@@ -81,7 +81,7 @@ class SuiteScripts(unittest.TestCase):
     def test_purge_removes_only_isolated_config(self):
         self.uninstall('--purge-config')
         self.assertFalse(self.config.exists())
-        self.assertTrue((self.comp / 'target/debug/cosmic-comp').exists())
+        self.assertTrue((self.comp / 'target/release/cosmic-comp').exists())
         self.assertTrue(self.normal.exists())
 
     def test_foreign_launcher_prevents_all_removals(self):

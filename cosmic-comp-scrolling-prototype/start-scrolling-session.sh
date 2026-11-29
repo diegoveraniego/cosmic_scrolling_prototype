@@ -4,13 +4,13 @@ set -eu
 
 SCRIPT_PATH=$(readlink -f -- "$0")
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd -P)
-COMPOSITOR="$PROJECT_ROOT/target/debug/cosmic-comp"
+COMPOSITOR="$PROJECT_ROOT/target/release/cosmic-comp"
 TEST_CONFIG_HOME="$PROJECT_ROOT/target/scrolling-test-config"
 TEST_COMP_CONFIG="$TEST_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1"
 
 if [ ! -x "$COMPOSITOR" ]; then
     echo "Scrolling test compositor is missing: $COMPOSITOR" >&2
-    echo "Build it with: cd $PROJECT_ROOT && cargo build --locked" >&2
+    echo "Build it with: cd $PROJECT_ROOT && cargo build --release --locked" >&2
     exit 1
 fi
 
@@ -106,7 +106,7 @@ trap restore_user_manager_environment EXIT
 
 export COSMIC_SCROLLING_TILING=1
 export COSMIC_SCROLLING_SESSION=1
-export PATH="$PROJECT_ROOT/target/debug:$PATH"
+export PATH="$PROJECT_ROOT/target/release:$PATH"
 if [ "$USE_PRIVATE_APPLET" = true ]; then
     export PATH="$APPLET_PREFIX/bin:$PATH"
     export XDG_DATA_DIRS="$APPLET_PREFIX/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"

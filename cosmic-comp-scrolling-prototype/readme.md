@@ -1,7 +1,7 @@
 # COSMIC scrolling test session
 
 This repository can install an additional greeter entry named **COSMIC
-Scrolling Test**. It runs `target/debug/cosmic-comp` from the clone where the
+Scrolling Test**. It runs `target/release/cosmic-comp` from the clone where the
 installer was invoked, with
 `COSMIC_SCROLLING_TILING=1`. The normal COSMIC session and
 `/usr/bin/cosmic-comp` are not replaced. Its COSMIC configuration is isolated
@@ -54,12 +54,12 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```bash
 # Run from the root of your cosmic-comp clone.
 cargo test --locked scrolling::tests
-cargo build --locked
+cargo build --release --locked
 chmod +x start-scrolling-session.sh install-scrolling-session.sh
 ./install-scrolling-session.sh
 ```
 
-Building only creates `target/debug/cosmic-comp`; it does not install a login
+Building only creates `target/release/cosmic-comp`; it does not install a login
 session. The installer adds the stable launcher symlink and the greeter entry.
 It may request administrator authentication. It refuses to overwrite an
 unrecognized session entry or launcher at the test session's paths.
@@ -75,7 +75,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py' -
 its final `/usr/local/bin/` command; staging alone does not install a usable
 login entry.
 
-After later code changes, only `cargo build --locked` is required. Reinstall
+After later code changes, only `cargo build --release --locked` is required. Reinstall
 only after moving the clone or changing the session files.
 
 ## Start the session

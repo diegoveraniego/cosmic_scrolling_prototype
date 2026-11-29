@@ -25,7 +25,7 @@ class SessionScripts(unittest.TestCase):
         for name in ('install-scrolling-session.sh', 'start-scrolling-session.sh',
                      'cosmic-scrolling-test.desktop'):
             shutil.copy2(SOURCE / name, self.clone / name)
-        self.executable(self.clone / 'target/debug/cosmic-comp', '#!/bin/sh\nexit 0\n')
+        self.executable(self.clone / 'target/release/cosmic-comp', '#!/bin/sh\nexit 0\n')
         self.stage = self.root / 'staged root'
         self.bin = self.root / 'mock-bin'
         self.bin.mkdir()
@@ -99,7 +99,7 @@ with open(os.environ['SESSION_TEST_LOG'], 'a') as f:
         self.assertTrue(self.launcher.is_symlink())
 
     def test_missing_build_changes_nothing(self):
-        (self.clone / 'target/debug/cosmic-comp').unlink()
+        (self.clone / 'target/release/cosmic-comp').unlink()
         self.install(code=1)
         self.assertFalse(self.stage.exists())
 
@@ -150,7 +150,7 @@ with open(os.environ['SESSION_TEST_LOG'], 'a') as f:
         session = self.calls()[0]
         env = session['env']
         self.assertEqual(session['session'], ['--in-login-shell'])
-        self.assertEqual(env['PATH'].split(os.pathsep)[0], str(self.clone / 'target/debug'))
+        self.assertEqual(env['PATH'].split(os.pathsep)[0], str(self.clone / 'target/release'))
         self.assertEqual(env['XDG_CONFIG_HOME'], str(self.clone / 'target/scrolling-test-config'))
         self.assertEqual(env['COSMIC_SCROLLING_TILING'], '1')
         self.assertEqual(env['COSMIC_SCROLLING_SESSION'], '1')
@@ -217,7 +217,7 @@ with open(os.environ['SESSION_TEST_LOG'], 'a') as f:
         self.assertFalse((self.root / 'calls.jsonl').exists())
 
     def test_launcher_missing_compositor_changes_nothing(self):
-        (self.clone / 'target/debug/cosmic-comp').unlink()
+        (self.clone / 'target/release/cosmic-comp').unlink()
         self.run_script('start-scrolling-session.sh', code=1)
         self.assertFalse((self.root / 'calls.jsonl').exists())
 
